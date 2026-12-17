@@ -310,71 +310,35 @@ a:hover {
 }
 
 /* ------------------------------------------------------------------ */
-/* Micro label — small uppercase letterspaced annotation                */
-/* ------------------------------------------------------------------ */
-
-.micro-label {
-  display: block;
-  font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #666;
-}
-
-/* ------------------------------------------------------------------ */
-/* Breadcrumbs — Home / Section / … / current (not linked)              */
+/* Breadcrumbs — quiet "Home / Section" path above the title            */
 /* ------------------------------------------------------------------ */
 
 .breadcrumbs {
   margin-bottom: 1.5rem;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none; /* single line: scroll, don't wrap */
-}
-
-.breadcrumbs::-webkit-scrollbar {
-  display: none;
 }
 
 .breadcrumb-list {
   display: flex;
-  align-items: baseline;
+  flex-wrap: wrap;
   list-style: none;
-  margin: 0;
-  padding: 0;
-  max-width: 100%;
-  white-space: nowrap;
-}
-
-.breadcrumb-item {
-  display: flex;
-  align-items: baseline;
   margin: 0;
   padding: 0;
   font-size: 0.8125rem;
   line-height: 1.5;
-  background: none;
-  border: none;
 }
 
 .breadcrumb-separator {
   margin: 0 0.5rem;
-  color: #999;
+  color: #bbb;
   user-select: none;
 }
 
 .breadcrumb-item a {
-  color: #0066cc;
+  color: #767676;
 }
 
 .breadcrumb-item a:hover {
-  color: #0052a3;
-}
-
-.breadcrumb-current {
-  color: #555;
-  font-weight: 600; /* slightly heavier: the current page is the answer */
+  color: #0066cc;
 }
 
 /* ------------------------------------------------------------------ */
@@ -435,19 +399,3 @@ summary:focus-visible {
   color: #6d28d9;
   background-color: #f3ecfe;
 }
-
-/* ------------------------------------------------------------------ */
-/* Touch targets — the fixed search trigger is styled in                */
-/* SearchModal.astro; make sure it stays a 40px target on touch/small   */
-/* screens (over-qualified selector wins over the scoped #id rule)      */
-/* ------------------------------------------------------------------ */
-
-@media (max-width: 767px), (pointer: coarse) {
-  button#search-trigger {
-    min-height: 40px;
-    min-width: 40px;
-  }
-}
-
-
-

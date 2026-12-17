@@ -16,7 +16,7 @@ Using Cloudflare's services:
 - AI to verify comments is provided by [Cloudflare AI](https://developers.cloudflare.com/workers-ai/)
 - Users and subscriptions are stored in a [Cloudflare D1](https://developers.cloudflare.com/d1/) database
 - Create subscription and comment endpoints are served by a [Cloudflare Worker](https://developers.cloudflare.com/workers/)
-- Search and AI answers are powered by [Cloudflare AI Search](https://developers.cloudflare.com/ai-search/), which crawls and indexes this site automatically
+- [Agent tools](/meta/webmcp/) are powered by [Cloudflare AI Search](https://developers.cloudflare.com/ai-search/), which crawls and indexes this site automatically
 
 ## Content Structure
 
@@ -45,14 +45,6 @@ Three route files handle all pages:
 - `index.astro` - Home page with custom layout (`/`)
 - `[...slug].astro` - All content pages with unified layout (including this meta page!)
 - `404.astro` - Missing pages
-
-## Getting Around
-
-Everything here is one tree, and a page's path is part of its meaning: broader topics near the root (`/humanity/`), specifics deeper down (`/humanity/temporal/worker-configuration/`).
-
-**Finding your bearings.** Breadcrumbs at the top of every page (Home / section / … / where you are), a small tree at the end of every page showing the current page among its siblings and children, and the [whole tree on the home page](/#site-tree). The tree block on these site-internal pages only ever shows other meta pages — the section keeps to its own corner.
-
-**Subscribing.** The form at the end of every page defaults to *everything — the whole site*; you can narrow it to a single branch (that page and everything under it) or to just one article. Emails are stored encrypted and used for nothing else. To unsubscribe, email [miquel@miquelpuigturon.com](mailto:miquel@miquelpuigturon.com). If you prefer feeds, every page arrives in full at [/rss.xml](/rss.xml).
 
 ## Design Choices
 

@@ -157,11 +157,6 @@ export async function getSiteTree(): Promise<SiteNode> {
   return (await loadData()).root;
 }
 
-/** Direct children in tree order; [] for unknown slugs and leaves. */
-export async function getChildren(slug: string): Promise<SiteNode[]> {
-  return (await nodeFor(slug))?.children ?? [];
-}
-
 /** slug -> title for every page ('' -> home title). */
 export async function getTitleMap(): Promise<Map<string, string>> {
   const data = await loadData();
@@ -169,12 +164,11 @@ export async function getTitleMap(): Promise<Map<string, string>> {
 }
 
 /**
- * Short display title for tight spots: some deep-dive h1s embed their own
- * chain ("Worker configuration (Node) > Deep dive"), which only makes sense
- * with the parent crumbs next to it. When a title embeds a chain, keep the
- * leaf segment after the last " > "; otherwise return the title unchanged.
- * Used for the last breadcrumb crumb. h1, <title>, JSON-LD and tree nav keep
- * the full title.
+ * Short display title for the tree nav: some deep-dive h1s embed their own
+ * chain ("Worker configuration (Node) > Deep dive"), which the tree's indent
+ * already shows. When a title embeds a chain, keep the leaf segment after the
+ * last " > "; otherwise return the title unchanged. h1, <title> and JSON-LD
+ * keep the full title.
  */
 export function getShortTitle(title: string): string {
   const at = title.lastIndexOf(' > ');

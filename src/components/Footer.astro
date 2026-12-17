@@ -13,16 +13,6 @@ interface Props {
 const { currentSlug, path, skipComments } = Astro.props;
 ---
 
-<div class="footer-content">
-  <div class="footer-section nav-section">
-    <TreeNav currentSlug={currentSlug} />
-  </div>
-
-  <div class="footer-section subscribe-section">
-    <SubscribeForm path={path} />
-  </div>
-</div>
-
 {!skipComments && (
   <div class="comments-section">
     <CommentList path={path} />
@@ -31,14 +21,19 @@ const { currentSlug, path, skipComments } = Astro.props;
 )}
 
 <footer class="site-footer">
-  <p class="footer-fineprint">
-    © {new Date().getFullYear()} Miquel Puig Turon · Written in plain markdown; the folder tree is the site.
-  </p>
+  <div class="footer-content">
+    <div class="footer-section nav-section">
+      <TreeNav currentSlug={currentSlug} />
+    </div>
+
+    <div class="footer-section subscribe-section">
+      <SubscribeForm path={path} />
+    </div>
+  </div>
 </footer>
 
 <style>
   .footer-content {
-    margin-top: 4rem;
     display: grid;
     gap: 3rem;
     max-width: 100%;
@@ -50,15 +45,9 @@ const { currentSlug, path, skipComments } = Astro.props;
   }
 
   .site-footer {
-    margin-top: 3rem;
-    padding-top: 1.5rem;
-    border-top: 1px solid #e0e0e0;
-  }
-
-  .footer-fineprint {
-    margin: 0;
-    font-size: 0.8125rem;
-    color: #666;
+    margin-top: 4rem;
+    padding-top: 3rem;
+    border-top: 2px solid #e0e0e0;
   }
 
   .footer-section {

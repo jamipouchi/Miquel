@@ -77,19 +77,18 @@ One repository, one package, one Cloudflare Worker:
 │   │       └── ...            # Folders = site structure
 │   ├── lib/
 │   │   ├── siteTree.ts        # CANONICAL page tree (titles, hierarchy, breadcrumbs)
-│   │   ├── aiSearch.ts        # AI Search endpoint + SSE streaming client
+│   │   ├── aiSearch.ts        # AI Search endpoint (used by the agent tools)
 │   │   ├── lastModified.ts    # Shared lastmod helper (git commit date, mtime fallback) for RSS + sitemap
 │   │   └── siteSlugs.ts       # EXCLUDED_SLUGS (sitemap, RSS, get_site_map, markdown emitter)
 │   ├── components/
 │   │   ├── CommonHead.astro   # <head>: title, canonical, description, OG, RSS, view transitions
-│   │   ├── Breadcrumbs.astro  # "Home / … / current" trail + BreadcrumbList JSON-LD
-│   │   ├── SiteTree.astro     # Recursive node renderer for the home full tree
-│   │   ├── Footer.astro       # TreeNav + SubscribeForm + Comments + fine print
+│   │   ├── Breadcrumbs.astro  # Quiet "Home / … / parent" path + BreadcrumbList JSON-LD
+│   │   ├── Footer.astro       # Comments, then TreeNav + SubscribeForm
 │   │   ├── TableOfContents.astro  # Auto-generated from h2/h3
 │   │   ├── TreeNav.astro      # Context navigation tree ("you are here")
 │   │   ├── CommentList.astro  # Fetch/display nested comments
 │   │   ├── CommentForm.astro  # Post comments with threading
-│   │   ├── SubscribeForm.astro # Email subscriptions per scope
+│   │   ├── SubscribeForm.astro # Email subscriptions per path
 │   │   └── Tooltip.astro      # Hover tooltips
 │   ├── pages/
 │   │   ├── index.astro        # Home page route
@@ -118,25 +117,26 @@ Generated, gitignored: `.cloudflare/` (cf build output, local D1/R2 state, gener
 
 The single source of truth for the site's hierarchy. Built once per build from `getCollection('pages')`: every `index.md`/`index.mdx` becomes one node, the top-level index is the home node (slug `''`, path `/`). Titles come from each page's first h1 (inline markdown stripped; fallback: capitalized last slug segment) — the same rule `[...slug].astro` uses for `<title>`.
 
-**Components must consume siteTree, never re-derive hierarchy or titles from slugs.** Breadcrumbs, TreeNav, SiteTree, SubscribeForm scopes and RSS titles all read from it (`getSiteTree`, `getBreadcrumb`, `getTitleMap`, `getShortTitle`, `getChildren`).
+**Components must consume siteTree, never re-derive hierarchy or titles from slugs.** Breadcrumbs, TreeNav, page titles and RSS titles all read from it (`getSiteTree`, `getBreadcrumb`, `getTitleMap`, `getShortTitle`).
 
-**Orientation, not reading order.** There are no prev/next cards and no arrow-key navigation; a reader's sense of place comes from the breadcrumbs above the body, the TreeNav "you are here" block at the end of every page, and the full tree on the home page.
+**Orientation, not reading order.** There are no prev/next cards and no arrow-key navigation; a reader's sense of place comes from the quiet path above the title and the TreeNav at the end of every page.
 
 Note: `parent`/`children` are real object references (the graph is cyclic) — never `JSON.stringify` a SiteNode. Everything is read-only by convention.
 
 ### Footer.astro
 
-The tail of every content page reads, in order: article body → TreeNav → SubscribeForm → comments → footer fine print. The footer is rendered by `[...slug].astro`, immediately after the body, and contains:
-- **TreeNav**: Context-aware navigation (renders on all pages, including meta pages with special styling)
-- **SubscribeForm**: Email subscriptions with a scope picker (see below)
+The tail of every content page reads, in order: article body → comments → a 2px rule → TreeNav and SubscribeForm side by side (stacked on phones). The footer is rendered by `[...slug].astro`, immediately after the body, and contains:
 - **Comments**: CommentList + CommentForm (can be skipped via `skipComments` prop)
-- **Fine print**: hairline-ruled copyright line
+- **TreeNav**: Context-aware navigation (renders on all pages, including meta pages with special styling)
+- **SubscribeForm**: Email subscriptions with a path picker (see below)
+
+**Nothing explains itself**: no section labels, captions, fine print or copyright line. Deliberate — the page is the text, then a quiet tail.
 
 Props: `currentSlug`, `path`, `skipComments?`
 
 ### Breadcrumbs.astro
 
-- **Breadcrumbs** (`src/components/Breadcrumbs.astro`): rendered above the article body in `[...slug].astro`. "Home / Section / … / current", built from `src/lib/siteTree.ts`; current page last and not linked. Emits schema.org BreadcrumbList JSON-LD (last ListItem omits `item`). Not rendered on home.
+A quiet grey path above the title in `[...slug].astro`: "Home / Section / … / parent" — ancestors only, all linked. The current page is not in it (the h1 right below is the current page). It is the way up for a reader who lands on an article whose tree is a long scroll away, so it stays small and grey (`#767676`), wraps on narrow screens, and is not rendered on home. Titles come from `src/lib/siteTree.ts`. The schema.org BreadcrumbList JSON-LD next to it does include the current page (last ListItem omits `item`).
 
 ### TreeNav.astro
 
@@ -146,11 +146,11 @@ Props: `currentSlug`, `path`, `skipComments?`
 - Siblings of current page
 - Children of current page
 
-**Labels**: Real page titles, h1-derived via `src/lib/siteTree.ts` (not slug-derived). HOME keeps its all-caps label. Very long titles truncate with CSS ellipsis; the full title stays in each link's `title` attribute.
+**Labels**: Real page titles, h1-derived via `src/lib/siteTree.ts` (not slug-derived), shortened with `getShortTitle` when an h1 embeds its parent chain ("Worker configuration (Node) > Deep dive" shows as "Deep dive" — the indent already says the rest). HOME keeps its all-caps label. Very long titles truncate with CSS ellipsis; the full title stays in each link's `title` attribute.
 
-**Current page**: marked with `aria-current="page"`, a bold accent-colored label and a short left rule; it keeps its natural alphabetical position among siblings (no reordering).
+**Current page**: marked with `aria-current="page"` and a bold accent-colored label; it keeps its natural alphabetical position among siblings (no reordering).
 
-**Full tree**: any page at depth > 0 gets a "Full tree ↑" link to `/#site-tree` — the whole-tree section on the home page, rendered by `src/components/SiteTree.astro`.
+**Just the list**: no heading, caption or links around it. On home it shows HOME plus the top-level sections (meta excluded) — there is no whole-site tree anywhere.
 
 **Special behavior for meta pages**:
 - When on meta pages, TreeNav renders but only shows meta-related siblings (no cross-contamination with other top-level sections)
@@ -181,17 +181,15 @@ Fixed position sidebar (left side on large screens, hidden < 1450px).
 
 ### SubscribeForm.astro
 
-Email subscriptions with a scope picker (all options titled from siteTree, never raw paths):
+One sentence with an inline path picker — "Get notified for updates in `/humanity/temporal` ▾ or any subpaths." — then the email field and a "Subscribe" button. Paths are shown raw and monospace on purpose: on this site the path is part of the meaning.
 
-- **Default scope is always "Everything — the whole site"** (`/`), first in the dropdown. On home it is the only option and the form renders without a selector.
-- Narrower options follow the page's breadcrumb chain: one per ancestor branch, labels accumulating with " → " (e.g. "Humanity → Temporal"), then the current page — "Just this article" for leaves, the branch title for pages with children, "Just this page" for paths unknown to the tree (e.g. 404).
-- The scope line under the picker and the submit button label ("Subscribe to everything / this branch / this article") update with the selection; the success message restates the chosen scope.
+- **Options** are the page's own path chain: `/` (root — all updates), then one per segment down to the current page.
+- **Default** is the second-level path (`/humanity/temporal` anywhere under it); top-level pages and home default to themselves.
 - Posts `{ email, path }` to the same-origin API (`/api/subscribe`); `path` carries no trailing slash, `/` = the whole site.
-- A quiet discoverability line sits under the form on every page (home included): "Prefer a feed? Everything, in full, via RSS." linking `/rss.xml`.
-- The "?" help modal documents scope, multiple subscriptions, privacy (emails stored AES-GCM-encrypted in D1) and unsubscribing (email `miquel@miquelpuigturon.com`). It also points feed readers to `/rss.xml` and is honest about branch scoping: options only cover ancestors of the current page — "to subscribe to a different branch, open any page inside it — the options follow where you are."
-- **Focus management (SearchModal pattern)**: opening the modal moves focus to the close button and makes the background inert (the modal is nested, so every off-chain sibling subtree of its ancestor chain gets `inert`, not `document.body.children`); closing (close button, overlay click, or Escape) removes `inert` and restores focus to the "?" trigger.
-- The Escape handler is a document-level listener bound exactly once per session, guarded by `window.__subscribeEscapeBound`; it resolves the modal at keypress time so it survives view transitions without accumulating listeners.
-- The status message div is `role="alert"` only (errors + success of the reader's own action; `role="alert"` already implies an assertive live region — an extra `aria-live="polite"` would conflict).
+- The "?" help modal documents hierarchy, multiple subscriptions, privacy (emails stored encrypted in D1), unsubscribing (email `miquel@miquelpuigturon.com`) and the RSS feed (`/rss.xml`) — the only visible link to the feed.
+- **Script**: every listener is delegated from `document` and bound once per session (guarded by `window.__subscribeBound`); handlers look elements up when they fire, so nothing accumulates across view transitions and there is no per-page init.
+- **Modal focus**: opening moves focus to the close button and makes the background inert (the modal is nested, so every off-chain sibling of its ancestor chain gets `inert`); closing (close button, overlay click, or Escape) removes `inert` and restores focus to the "?" trigger.
+- The status message div is `role="alert"` only (it already implies an assertive live region).
 
 ### CommonHead.astro (head-tag standards)
 
@@ -291,7 +289,7 @@ Stored as JSON in R2 bucket, structured as nested arrays:
 ### Subscriptions
 
 Stored in the D1 database (see `src/worker/api/` and `migrations/`). Supports path hierarchy:
-- Subscribe to `/` = all updates (the form's default scope)
+- Subscribe to `/` = all updates
 - Subscribe to `/humanity/` = humanity + all subpaths
 - Subscribe to `/humanity/temporal/` = only temporal + subpaths
 
@@ -325,8 +323,7 @@ Full setup (secrets in `.dev.vars`, local D1 migrations) and the deployment runb
 - Custom layout in `src/pages/index.astro`
 - No TOC, comments disabled
 - Gradient h1, special card styling
-- Page tail: welcome copy → site-tree section → TreeNav → SubscribeForm (no comments)
-- Renders the whole site tree below the welcome text (`<section id="site-tree">`, `src/components/SiteTree.astro`): every page reachable as one static nested list; the meta branch is visually separated with a purple accent and a "site-internal pages" note. Excluded from AI Search indexing (outside `.page-body`).
+- Page tail: welcome copy → a 2px rule → TreeNav (HOME, Humanity, Self) and SubscribeForm (no comments)
 
 ### Meta pages (`/meta/*`)
 
@@ -383,18 +380,18 @@ The site deploys as one Cloudflare Worker (`entrypoint: "./src/worker/index.ts"`
 4. **No dark mode**: Don't add theme switching, it's intentional
 5. **Global styles**: Prefer extending `global.css` over component styles
 6. **Avoid layout shifts**: Everything loads fast, avoid loading states that cause layout shifts
-7. **One tree source**: Navigation, breadcrumbs, subscribe scopes and RSS titles all come from `src/lib/siteTree.ts`; components consume it, they don't re-derive
+7. **One tree source**: Navigation, breadcrumbs, page titles and RSS titles all come from `src/lib/siteTree.ts`; components consume it, they don't re-derive
 8. **Test the build**: `npm run check && npm run build` must pass before deploying (`npm run deploy` runs the check for you)
 9. **One Worker, one config**: deployment settings live only in `cloudflare.config.ts`; use the `cf` CLI (`npx cf …` / npm scripts), never Wrangler
 
-## Search & AI Answers (Cloudflare AI Search)
+## AI Search index (agents only)
 
-Site search (⌘K / `/` button, top-right) is a single-mode "ask" experience powered by a managed Cloudflare AI Search instance (`miquel-site`): a streaming markdown answer grounded in the site's pages, with a sources list. It syncs daily from `sitemap.xml` (generated at build time by `src/pages/sitemap.xml.ts`, with per-page `<lastmod>` from each file's last git commit date via `src/lib/lastModified.ts`) — unchanged pages are skipped, so idle syncs cost one sitemap fetch. It indexes only the `.page-body` div (the wrapped markdown content — never nav, comments, or footer). Browser rendering is off (the site is static HTML).
+There is **no search for readers** — no button, no ⌘K, no modal. Deliberate: the site is small and the tree is its index.
 
-- **No framework**: `src/components/SearchModal.astro` is vanilla TS (module script + event delegation, so it survives view transitions). Do not add React.
-- **Shared client**: `src/lib/aiSearch.ts` holds the public endpoint URL and the SSE streaming/dedupe logic. LLM output is untrusted: the markdown renderer escapes all HTML first and only emits its own tags (no raw HTML, http(s) links only).
-- **Query API**: public endpoint (`<id>.search.ai.cloudflare.com`) — `POST /search` for results, `POST /chat/completions` (streamable, OpenAI-compatible) for AI answers. Manage the instance via `cf ai-search` (e.g. `npx cf cli search "trigger an ai search sync"` to find the command) or the REST API.
-- **Indexing**: content changes are picked up by the daily sync (within ~24h of a deploy). After publishing, run a manual sync job if you want it searchable immediately. Result titles are derived client-side from the page's first markdown h1 (sitemap crawl mode doesn't store title metadata). Only canonical trailing-slash URLs are in the sitemap, so the index stays deduplicated. Pages excluded from indexing (e.g. `meta/chat-transcript` — big and unrelated) are listed in `EXCLUDED_SLUGS` in `src/lib/siteSlugs.ts`; the sync removes anything absent from the sitemap.
+A managed Cloudflare AI Search instance (`miquel-site`) still indexes the site, only as the backend of the agent tools below (WebMCP tools and the MCP proxy). It syncs daily from `sitemap.xml` (generated at build time by `src/pages/sitemap.xml.ts`, with per-page `<lastmod>` from each file's last git commit date via `src/lib/lastModified.ts`) — unchanged pages are skipped, so idle syncs cost one sitemap fetch. It indexes only the `.page-body` div (the wrapped markdown content — never nav, comments, or footer). Browser rendering is off (the site is static HTML).
+
+- **Endpoint**: `src/lib/aiSearch.ts` holds the public endpoint URL (`<id>.search.ai.cloudflare.com`) — `POST /search` for results, `POST /chat/completions` (streamable, OpenAI-compatible) for answers. Manage the instance via `cf ai-search` (e.g. `npx cf cli search "trigger an ai search sync"` to find the command) or the REST API.
+- **Indexing**: content changes are picked up by the daily sync (within ~24h of a deploy); run a manual sync job if agents should see a change immediately. Only canonical trailing-slash URLs are in the sitemap, so the index stays deduplicated. Pages excluded from indexing (e.g. `meta/chat-transcript` — big and unrelated) are listed in `EXCLUDED_SLUGS` in `src/lib/siteSlugs.ts`; the sync removes anything absent from the sitemap.
 
 ## WebMCP (browser-native agent tools)
 

@@ -40,8 +40,8 @@ There is no Wrangler config and no Wrangler dependency.
     and MCP clients.
 - **Outside the Worker:** comments are JSON files in the R2 bucket `comments`. The
   browser reads them straight from its public domain `comments.miquelpuigturon.com`,
-  and the API writes them. Search and the MCP upstream are the Cloudflare AI Search
-  instance `miquel-site`.
+  and the API writes them. The agent tools and the MCP upstream are the Cloudflare
+  AI Search instance `miquel-site`.
 
 ## Repository layout
 

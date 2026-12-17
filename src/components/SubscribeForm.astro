@@ -1,183 +1,150 @@
 ---
-import { getBreadcrumb, getChildren, getTitleMap } from '../lib/siteTree';
-
 interface Props {
   path: string;
 }
 const { path } = Astro.props;
 
-// Same-origin API (src/worker/api), identical in `cf dev` and production.
 const baseUrl = '/api';
 
-type ScopeKind = 'all' | 'branch' | 'article';
+// Generate path hierarchy options
+function generatePathOptions(fullPath: string): Array<{ value: string; label: string }> {
+  const segments = fullPath.split('/').filter(Boolean);
+  const options: Array<{ value: string; label: string }> = [
+    { value: '/', label: '/ (root - all updates)' }
+  ];
 
-interface ScopeOption {
-  /** Path POSTed to /subscribe; '/' means the whole site. */
-  value: string;
-  /** Human label shown in the picker, e.g. "Humanity → Temporal". */
-  label: string;
-  kind: ScopeKind;
-}
-
-const EVERYTHING_LABEL = 'Everything — the whole site';
-const EVERYTHING_LINE = "You'll be emailed when anything on the site is added or significantly updated.";
-
-// Subscription paths carry no trailing slash ('/' = the whole site).
-const cleanPath = path.replace(/\/+$/, '');
-
-// Default scope is always Everything; narrower options follow.
-const scopeOptions: ScopeOption[] = [{ value: '/', label: EVERYTHING_LABEL, kind: 'all' }];
-
-if (cleanPath !== '') {
-  const segments = cleanPath.slice(1).split('/');
-  const crumbs = await getBreadcrumb(cleanPath); // [] when the path isn't in the tree
-  const titles = await getTitleMap();
-  const known = crumbs.length > 0 && crumbs[crumbs.length - 1].path === cleanPath;
-
-  // One option per ancestor branch; labels accumulate with ' → ' separators.
-  const ancestorTitles: string[] = [];
-  for (let i = 0; i < segments.length - 1; i++) {
-    const slug = segments.slice(0, i + 1).join('/');
-    const title = crumbs.find((crumb) => crumb.path === '/' + slug)?.title ?? titles.get(slug);
-    if (!title) break; // prefix isn't a real page; stop narrowing there
-    ancestorTitles.push(title);
-    scopeOptions.push({ value: '/' + slug, label: ancestorTitles.join(' → '), kind: 'branch' });
+  let currentPath = '';
+  for (const segment of segments) {
+    currentPath += '/' + segment;
+    options.push({ value: currentPath, label: currentPath });
   }
 
-  if (known) {
-    const selfTitle = crumbs[crumbs.length - 1].title;
-    if (ancestorTitles.length === 0) {
-      // Top-level section page: Everything + that section.
-      scopeOptions.push({ value: cleanPath, label: selfTitle, kind: 'branch' });
-    } else {
-      const isLeaf = (await getChildren(cleanPath)).length === 0;
-      scopeOptions.push(
-        isLeaf
-          ? { value: cleanPath, label: 'Just this article', kind: 'article' }
-          : { value: cleanPath, label: [...ancestorTitles, selfTitle].join(' → '), kind: 'branch' }
-      );
-    }
-  } else {
-    // Path unknown to the tree (e.g. 404): the whole site or just this URL.
-    scopeOptions.push({ value: cleanPath, label: 'Just this page', kind: 'article' });
-  }
+  return options;
 }
 
-// Single scope (home): plain form, no selector.
-const isSingleScope = scopeOptions.length === 1;
+// Determine default path based on current location
+function getDefaultPath(fullPath: string): string {
+  const segments = fullPath.split('/').filter(Boolean);
+
+  // If at root or first level, use current path
+  if (segments.length <= 1) {
+    return '/' + (segments[0] ?? '');
+  }
+  
+  // Otherwise, use second level
+  return '/' + segments.slice(0, 2).join('/');
+}
+
+const pathOptions = generatePathOptions(path);
+const defaultPath = getDefaultPath(path);
 ---
 
 <div class="subscribe-container">
   <div class="subscribe-header">
-    <h3 class="micro-label">Subscribe</h3>
-    <button
-      type="button"
-      class="help-button"
-      id="subscribe-help"
+    <h3>Subscribe to Updates</h3>
+    <button 
+      type="button" 
+      class="help-button" 
+      id="help-button"
       aria-label="How subscriptions work"
-      aria-haspopup="dialog"
       title="How subscriptions work"
     >
       ?
     </button>
   </div>
+  
+  <div class="path-selector-container" data-default-path={defaultPath}>
+    <p class="subscribe-description">
+      Get notified for updates in <strong id="path-selector-trigger" class="path-trigger" role="button" tabindex="0" aria-label="Click to select path"><span id="selected-path-display">{defaultPath}</span><svg class="dropdown-icon" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M6 8L2 4h8z"/></svg></strong> or any subpaths.
+    </p>
 
-  {
-    isSingleScope ? (
-      <p class="scope-line" id="subscribe-scope-line">
-        {EVERYTHING_LINE}
-      </p>
-    ) : (
-      <div class="scope-picker">
-        <label class="visually-hidden" for="subscribe-scope">
-          What to subscribe to
-        </label>
-        <select id="subscribe-scope" class="scope-select" aria-describedby="subscribe-scope-line">
-          {scopeOptions.map((option) => (
-            <option value={option.value} data-kind={option.kind} data-label={option.label} selected={option.value === '/'}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <p class="scope-line" id="subscribe-scope-line">
-          {EVERYTHING_LINE}
-        </p>
-      </div>
-    )
-  }
-
+    <div class="path-selector-dropdown" id="path-selector-dropdown" role="listbox" aria-label="Select path to subscribe to">
+      {pathOptions.map(option => (
+        <button
+          type="button"
+          class:list={['path-option', { selected: option.value === defaultPath }]}
+          data-path={option.value}
+          role="option"
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  </div>
+  
   <form id="subscribe-form" class="subscribe-form" method="post" data-base-url={baseUrl}>
-    <input
-      type="email"
-      id="subscribe-email"
-      name="email"
-      placeholder="your@email.com"
-      required
-      autocomplete="email"
+    <input 
+      type="email" 
+      id="email-input"
+      name="email" 
+      placeholder="your@email.com" 
+      required 
       aria-label="Email address"
       class="email-input"
     />
-    <button type="submit" id="subscribe-button" class="subscribe-button">Subscribe to everything</button>
+    <button type="submit" id="subscribe-button" class="subscribe-button">
+      Subscribe
+    </button>
   </form>
-
-  <p class="rss-line">
-    Prefer a feed? Everything, in full, <a href="/rss.xml">via RSS</a>.
-  </p>
-
+  
   <div id="subscribe-message" class="subscribe-message message" role="alert"></div>
 </div>
 
 <!-- Modal -->
-<div
-  id="subscribe-modal"
-  class="subscribe-modal modal"
-  role="dialog"
-  aria-modal="true"
-  aria-labelledby="subscribe-modal-title"
-  aria-hidden="true"
->
-  <div class="modal-overlay" id="subscribe-modal-overlay"></div>
+<div id="subscribe-modal" class="subscribe-modal modal" role="dialog" aria-labelledby="modal-title" aria-hidden="true">
+  <div class="modal-overlay" id="modal-overlay"></div>
   <div class="modal-content">
     <div class="modal-header">
-      <h2 id="subscribe-modal-title">How subscriptions work</h2>
-      <button type="button" class="modal-close" id="subscribe-modal-close" aria-label="Close dialog">&times;</button>
+      <h2 id="modal-title">How Subscriptions Work</h2>
+      <button type="button" class="modal-close" id="modal-close" aria-label="Close modal">&times;</button>
     </div>
-
+    
     <div class="modal-body">
       <section>
-        <h3>What you'll get</h3>
-        <p>One email when content in your chosen scope is added or significantly updated. Nothing else.</p>
-        <p>
-          Prefer a feed reader? The same everything, in full, is always at <code>/rss.xml</code>.
-        </p>
+        <h3>📧 What happens when you subscribe?</h3>
+        <p>Your email is encrypted and stored securely in a Cloudflare D1 database associated with the specific path you're subscribing to.</p>
       </section>
 
       <section>
-        <h3>Scope</h3>
-        <p>
-          <strong>Everything</strong> (the whole site) is the default. You can narrow to a single branch — e.g.
-          Humanity → Temporal — or to a single article. A branch covers that page and everything under it.
-          To subscribe to a different branch, open any page inside it — the options follow where you are.
-        </p>
+        <h3>🌳 Hierarchical subscriptions</h3>
+        <p>Subscriptions follow a path-based system. If you subscribe to <code>/humanity</code>, you'll be notified about:</p>
+        <ul>
+          <li>Changes to <code>/humanity</code> itself</li>
+          <li>Changes to <code>/humanity/temporal</code></li>
+          <li>Changes to <code>/humanity/temporal/scaling-workers</code></li>
+          <li>Any other pages under <code>/humanity</code></li>
+        </ul>
+        <p>But you won't be notified about changes to <code>/self</code> or <code>/others</code>.</p>
       </section>
 
       <section>
-        <h3>Multiple subscriptions</h3>
-        <p>Subscribe the same email to as many scopes as you like.</p>
+        <h3>📬 Multiple subscriptions</h3>
+        <p>You can subscribe to multiple paths with the same email.</p>
       </section>
 
       <section>
-        <h3>Privacy &amp; storage</h3>
-        <p>Your email is stored encrypted (AES-GCM) in a Cloudflare D1 database and is only used to send these notifications.</p>
+        <h3>🔒 Privacy & storage</h3>
+        <p>Your email is encrypted and stored in a Cloudflare D1 database. Only used for sending notifications.</p>
       </section>
 
       <section>
-        <h3>Unsubscribing</h3>
-        <p>Email <a href="mailto:miquel@miquelpuigturon.com">miquel@miquelpuigturon.com</a> and you'll be removed.</p>
+        <h3>📨 When will I receive emails?</h3>
+        <p>You'll receive an email when new content is published or significantly updated in your subscribed path.</p>
+      </section>
+
+      <section>
+        <h3>🚫 Unsubscribing</h3>
+        <p>Email me at <a href="mailto:miquel@miquelpuigturon.com">miquel@miquelpuigturon.com</a> if you no longer want notifications.</p>
+      </section>
+
+      <section>
+        <h3>📡 Prefer a feed?</h3>
+        <p>Everything, in full, via <a href="/rss.xml">RSS</a>.</p>
       </section>
     </div>
   </div>
 </div>
+
 
 <style>
   .subscribe-container {
@@ -188,18 +155,15 @@ const isSingleScope = scopeOptions.length === 1;
   .subscribe-header {
     display: flex;
     align-items: center;
-    justify-content: space-between;
     gap: 0.5rem;
     margin-bottom: 0.5rem;
   }
 
-  .micro-label {
+  .subscribe-header h3 {
     margin: 0;
-    font-size: 0.7rem;
+    font-size: 1.1rem;
+    color: #333;
     font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: #555;
   }
 
   .help-button {
@@ -209,156 +173,190 @@ const isSingleScope = scopeOptions.length === 1;
     width: 20px;
     height: 20px;
     border-radius: 50%;
-    border: 1px solid #e0e0e0;
-    background: transparent;
-    color: #0066cc;
-    font-size: 0.7rem;
-    font-weight: 600;
+    background-color: #0066cc;
+    color: white;
+    border: none;
+    font-size: 0.75rem;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background-color 0.2s, transform 0.2s;
     line-height: 1;
     padding: 0;
-    cursor: pointer;
-    transition: border-color 0.2s, background-color 0.2s;
   }
 
   .help-button:hover {
-    border-color: #0066cc;
-    background-color: rgba(0, 102, 204, 0.06);
+    background-color: #0052a3;
+    transform: scale(1.1);
   }
 
-  .help-button:focus-visible {
-    outline: 2px solid #0066cc;
-    outline-offset: 2px;
+  .path-selector-container {
+    position: relative;
+    margin-bottom: 1rem;
   }
 
-  .scope-picker {
-    margin-bottom: 0.25rem;
-  }
-
-  .scope-select {
-    width: 100%;
-    padding: 0.45rem 0.6rem;
-    border: 1px solid #e0e0e0;
-    border-radius: 6px;
-    background-color: #fff;
-    font-family: inherit;
-    font-size: 0.9rem;
-    color: #1a1a1a;
-    cursor: pointer;
-    transition: border-color 0.2s;
-  }
-
-  .scope-select:hover {
-    border-color: #d0d0d0;
-  }
-
-  .scope-select:focus-visible {
-    outline: 2px solid #0066cc;
-    outline-offset: 2px;
-  }
-
-  .scope-line {
-    margin: 0.4rem 0 0.75rem;
-    font-size: 0.8rem;
-    line-height: 1.5;
+  .subscribe-description {
+    margin: 0;
+    font-size: 0.85rem;
     color: #666;
+    line-height: 1.4;
   }
 
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-
-  /* Quiet RSS discoverability line, styled like the scope/hint text. */
-  .rss-line {
-    margin: 0.6rem 0 0;
-    font-size: 0.8rem;
-    line-height: 1.5;
-    color: #666;
-  }
-
-  .rss-line a {
+  .path-trigger {
     color: #0066cc;
+    font-family: monospace;
+    font-size: 0.9em;
+    cursor: pointer;
+    padding: 0.1rem 0.25rem;
+    border-radius: 3px;
+    transition: background-color 0.2s;
+    word-break: break-word;
+    overflow-wrap: break-word;
+    user-select: none;
   }
 
-  .rss-line a:hover {
-    color: #0052a3;
+  .path-trigger:hover {
+    background-color: rgba(0, 102, 204, 0.1);
   }
 
-  .subscribe-form {
+  .path-trigger:focus {
+    outline: 2px solid #0066cc;
+    outline-offset: 2px;
+    background-color: rgba(0, 102, 204, 0.1);
+  }
+
+  .dropdown-icon {
+    display: inline;
+    vertical-align: baseline;
+    margin-left: 0.2em;
+    transition: transform 0.2s;
+  }
+
+  .path-trigger.open .dropdown-icon {
+    transform: rotate(180deg);
+  }
+
+  .path-selector-dropdown {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    margin-top: 0.5rem;
+    background: white;
+    border: 1px solid #d0d0d0;
+    border-radius: 6px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    max-height: 250px;
+    overflow-y: auto;
+    z-index: 100;
+  }
+
+  .path-selector-dropdown.show {
+    display: block;
+  }
+
+  .path-selector-dropdown.show-upward {
+    top: auto;
+    bottom: 100%;
+    margin-top: 0;
+    margin-bottom: 0.5rem;
+  }
+
+  .path-option {
+    display: block;
+    width: 100%;
+    padding: 0.65rem 0.85rem;
+    text-align: left;
+    background: none;
+    border: none;
+    border-bottom: 1px solid #f0f0f0;
+    cursor: pointer;
+    font-family: monospace;
+    font-size: 0.85rem;
+    color: #333;
+    transition: background-color 0.15s;
+  }
+
+  .path-option:last-child {
+    border-bottom: none;
+  }
+
+  .path-option:hover {
+    background-color: #f5f5f5;
+  }
+
+  .path-option:focus {
+    outline: none;
+    background-color: rgba(0, 102, 204, 0.1);
+  }
+
+  .path-option.selected {
+    background-color: rgba(0, 102, 204, 0.15);
+    color: #0066cc;
+    font-weight: 600;
+  }
+
+  form {
     display: flex;
     gap: 0.5rem;
     flex-wrap: nowrap;
-    background: #fff;
-    border: 1px solid #e0e0e0;
+    background: white;
+    border: 1px solid #d0d0d0;
     border-radius: 6px;
     padding: 4px;
     transition: border-color 0.2s, box-shadow 0.2s;
   }
 
-  .subscribe-form:focus-within {
+  form:focus-within {
     border-color: #0066cc;
-    box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.08);
+    box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.1);
   }
 
-  .email-input {
+  input[type="email"] {
     flex: 1;
     min-width: 0;
-    padding: 0.55rem 0.7rem;
+    padding: 0.6rem 0.75rem;
     border: none;
     background: transparent;
-    font-family: inherit;
     font-size: 0.95rem;
-    color: #1a1a1a;
+    color: #333;
   }
 
-  .email-input::placeholder {
+  input[type="email"]::placeholder {
     color: #999;
   }
 
-  .email-input:focus {
+  input[type="email"]:focus {
     outline: none;
   }
 
-  .email-input:disabled {
+  input[type="email"]:disabled {
     opacity: 0.6;
     cursor: not-allowed;
   }
 
-  .subscribe-button {
-    padding: 0.55rem 1.1rem;
+  #subscribe-button {
+    padding: 0.6rem 1.25rem;
     background-color: #0066cc;
-    color: #fff;
+    color: white;
     border: none;
     border-radius: 4px;
-    font-family: inherit;
     font-size: 0.9rem;
     font-weight: 600;
-    white-space: nowrap;
     cursor: pointer;
     transition: background-color 0.2s, transform 0.1s;
+    white-space: nowrap;
   }
 
-  .subscribe-button:hover:not(:disabled) {
+  #subscribe-button:hover:not(:disabled) {
     background-color: #0052a3;
   }
 
-  .subscribe-button:active:not(:disabled) {
+  #subscribe-button:active:not(:disabled) {
     transform: scale(0.98);
   }
 
-  .subscribe-button:focus-visible {
-    outline: 2px solid #0052a3;
-    outline-offset: 2px;
-  }
-
-  .subscribe-button:disabled {
+  #subscribe-button:disabled {
     background-color: #6c757d;
     cursor: not-allowed;
   }
@@ -369,8 +367,7 @@ const isSingleScope = scopeOptions.length === 1;
     border-radius: 4px;
     font-size: 0.85rem;
     display: none;
-    line-height: 1.5;
-    white-space: pre-line;
+    line-height: 1.4;
   }
 
   .message.show {
@@ -419,21 +416,20 @@ const isSingleScope = scopeOptions.length === 1;
     top: 50%;
     left: 50%;
     transform: translate(-50%, -50%);
-    background: #fff;
-    border: 1px solid #e0e0e0;
-    border-radius: 8px;
-    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
-    max-width: 560px;
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+    max-width: 600px;
     width: 90%;
     max-height: 85vh;
     overflow-y: auto;
-    animation: modalSlideIn 0.2s ease-out;
+    animation: modalSlideIn 0.3s ease-out;
   }
 
   @keyframes modalSlideIn {
     from {
       opacity: 0;
-      transform: translate(-50%, -47%);
+      transform: translate(-50%, -45%);
     }
     to {
       opacity: 1;
@@ -445,25 +441,24 @@ const isSingleScope = scopeOptions.length === 1;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 1.25rem 1.75rem;
+    padding: 1.5rem 2rem;
     border-bottom: 1px solid #e0e0e0;
     position: sticky;
     top: 0;
-    background: #fff;
-    border-radius: 8px 8px 0 0;
+    background: white;
+    border-radius: 12px 12px 0 0;
   }
 
   .modal-header h2 {
     margin: 0;
-    font-size: 1.1rem;
-    font-weight: 600;
-    color: #000;
+    font-size: 1.5rem;
+    color: #333;
   }
 
   .modal-close {
     background: none;
     border: none;
-    font-size: 1.75rem;
+    font-size: 2rem;
     line-height: 1;
     color: #666;
     cursor: pointer;
@@ -479,20 +474,15 @@ const isSingleScope = scopeOptions.length === 1;
 
   .modal-close:hover {
     background-color: #f0f0f0;
-    color: #000;
-  }
-
-  .modal-close:focus-visible {
-    outline: 2px solid #0066cc;
-    outline-offset: 2px;
+    color: #333;
   }
 
   .modal-body {
-    padding: 1.75rem;
+    padding: 2rem;
   }
 
   .modal-body section {
-    margin-bottom: 1.5rem;
+    margin-bottom: 2rem;
   }
 
   .modal-body section:last-child {
@@ -500,51 +490,54 @@ const isSingleScope = scopeOptions.length === 1;
   }
 
   .modal-body h3 {
-    margin: 0 0 0.4rem 0;
-    font-size: 0.7rem;
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: #555;
+    margin: 0 0 0.75rem 0;
+    font-size: 1.1rem;
+    color: #333;
   }
 
   .modal-body p {
-    margin: 0;
+    margin: 0 0 0.75rem 0;
     line-height: 1.6;
-    color: #444;
+    color: #555;
   }
 
-  .modal-body section p + p {
-    margin-top: 0.4rem;
+  .modal-body p:last-child {
+    margin-bottom: 0;
   }
 
   .modal-body code {
-    font-family: 'SF Mono', Monaco, 'Cascadia Code', monospace;
-    font-size: 0.85em;
-    background: #f4f4f4;
-    border: 1px solid #e0e0e0;
+    background-color: #f5f5f5;
+    padding: 0.2em 0.4em;
     border-radius: 3px;
-    padding: 0.05rem 0.3rem;
+    font-family: monospace;
+    font-size: 0.9em;
+    color: #0066cc;
   }
 
-  .modal-body strong {
-    font-weight: 600;
-    color: #1a1a1a;
+  .modal-body ul {
+    margin: 0.5rem 0;
+    padding-left: 1.5rem;
+  }
+
+  .modal-body li {
+    margin: 0.5rem 0;
+    line-height: 1.6;
+    color: #555;
   }
 
   @media (max-width: 640px) {
-    .subscribe-form {
+    form {
       flex-direction: column;
       padding: 6px;
     }
 
-    .email-input {
-      padding: 0.7rem;
+    input[type="email"] {
+      padding: 0.75rem;
     }
 
-    .subscribe-button {
+    #subscribe-button {
       width: 100%;
-      padding: 0.7rem 1.1rem;
+      padding: 0.75rem 1.25rem;
     }
 
     .modal-content {
@@ -553,174 +546,128 @@ const isSingleScope = scopeOptions.length === 1;
     }
 
     .modal-header {
-      padding: 1.1rem 1.4rem;
+      padding: 1.25rem 1.5rem;
+    }
+
+    .modal-header h2 {
+      font-size: 1.25rem;
     }
 
     .modal-body {
-      padding: 1.4rem;
+      padding: 1.5rem;
     }
   }
 </style>
 
-  <script is:inline>
-    // Same background-inert technique SearchModal uses while its dialog is
-    // open, adapted for this modal's nested position (it is not a direct
-    // child of <body>): walk the modal's ancestor chain and inert every
-    // off-chain sibling subtree, so the backdrop is inert without inerting
-    // the modal itself (inert inherits).
+<script is:inline>
+  // Everything is delegated from document and bound once per session: this
+  // inline script re-runs after every view transition and the form it finds is
+  // a new one each time, so handlers look their elements up when they fire.
+  if (!window.__subscribeBound) {
+    window.__subscribeBound = true;
+
+    const el = (id) => document.getElementById(id);
+
+    // The modal is nested, so inert every sibling along its ancestor chain
+    // rather than the modal's own subtree (inert inherits).
     function setBackdropInert(modal, on) {
-      var node = modal;
-      while (node && node !== document.body) {
-        var parent = node.parentElement;
-        if (!parent) break;
-        Array.prototype.forEach.call(parent.children, function (sibling) {
-          if (sibling === node) return;
-          if (on) sibling.setAttribute('inert', '');
-          else sibling.removeAttribute('inert');
-        });
-        node = parent;
+      for (let node = modal; node.parentElement && node !== document.body; node = node.parentElement) {
+        for (const sibling of node.parentElement.children) {
+          if (sibling !== node) sibling.toggleAttribute('inert', on);
+        }
       }
     }
 
-    // Resolves the modal at call time (the DOM is fresh after each view
-    // transition). Restores focus to the '?' trigger on close.
-    function closeSubscribeModal() {
-      var modal = document.getElementById('subscribe-modal');
-      if (!modal || !modal.classList.contains('show')) return;
-      modal.classList.remove('show');
-      modal.setAttribute('aria-hidden', 'true');
-      document.body.style.overflow = '';
-      setBackdropInert(modal, false);
-      var trigger = document.getElementById('subscribe-help');
-      if (trigger) trigger.focus();
+    function setModal(open) {
+      const modal = el('subscribe-modal');
+      if (!modal || modal.classList.contains('show') === open) return;
+      modal.classList.toggle('show', open);
+      modal.setAttribute('aria-hidden', String(!open));
+      document.body.style.overflow = open ? 'hidden' : '';
+      setBackdropInert(modal, open);
+      el(open ? 'modal-close' : 'help-button')?.focus();
     }
 
-    // Escape closes the help modal. Bound exactly once per session: this
-    // inline script re-runs on every page, so an unguarded document-level
-    // listener would accumulate across view transitions.
-    if (!window.__subscribeEscapeBound) {
-      window.__subscribeEscapeBound = true;
-      document.addEventListener('keydown', function (e) {
-        if (e.key !== 'Escape') return;
-        closeSubscribeModal();
-      });
+    function setDropdown(open) {
+      const dropdown = el('path-selector-dropdown');
+      const trigger = el('path-selector-trigger');
+      if (!dropdown || !trigger) return;
+      dropdown.classList.toggle('show', open);
+      dropdown.classList.toggle('show-upward', open);
+      trigger.classList.toggle('open', open);
     }
 
-    const initSubscribeForm = () => {
-    const form = document.getElementById('subscribe-form');
-    const emailInput = document.getElementById('subscribe-email');
-    const submitButton = document.getElementById('subscribe-button');
-    const messageDiv = document.getElementById('subscribe-message');
-    const scopeSelect = document.getElementById('subscribe-scope');
-    const scopeLine = document.getElementById('subscribe-scope-line');
-    const modal = document.getElementById('subscribe-modal');
-    const helpButton = document.getElementById('subscribe-help');
-    const modalClose = document.getElementById('subscribe-modal-close');
-    const modalOverlay = document.getElementById('subscribe-modal-overlay');
+    const dropdownOpen = () => !!el('path-selector-dropdown')?.classList.contains('show');
 
-    if (!form || !emailInput || !submitButton || !messageDiv || !modal || !helpButton || !modalClose || !modalOverlay) return;
-
-    // Prevent reinitialization - check if already initialized
-    if (form.dataset.initialized === 'true') return;
-    form.dataset.initialized = 'true';
-
-    // Ensure modal is hidden initially
-    modal.classList.remove('show');
-    modal.setAttribute('aria-hidden', 'true');
-
-    const BUTTON_LABELS = {
-      all: 'Subscribe to everything',
-      branch: 'Subscribe to this branch',
-      article: 'Subscribe to this article'
-    };
-
-    function currentScope() {
-      if (!scopeSelect || scopeSelect.selectedIndex < 0) {
-        // Single-scope UI (home) or nothing picked yet: default is everything.
-        return { value: '/', kind: 'all', label: 'Everything — the whole site' };
+    function selectPath(path) {
+      document.querySelector('.path-selector-container').dataset.selectedPath = path;
+      el('selected-path-display').textContent = path;
+      for (const option of document.querySelectorAll('#path-selector-dropdown .path-option')) {
+        option.classList.toggle('selected', option.dataset.path === path);
       }
-      const option = scopeSelect.options[scopeSelect.selectedIndex];
-      return {
-        value: option.value,
-        kind: option.dataset.kind || 'branch',
-        label: option.dataset.label || option.textContent || option.value
-      };
+      setDropdown(false);
     }
-
-    function scopeLineText(scope) {
-      if (scope.kind === 'article') {
-        return "You'll be emailed when this article is added or significantly updated.";
-      }
-      if (scope.kind === 'branch') {
-        return "You'll be emailed when anything under " + scope.label + ' is added or significantly updated.';
-      }
-      return "You'll be emailed when anything on the site is added or significantly updated.";
-    }
-
-    function updateScopeUI() {
-      const scope = currentScope();
-      submitButton.textContent = BUTTON_LABELS[scope.kind] || BUTTON_LABELS.all;
-      if (scopeLine) scopeLine.textContent = scopeLineText(scope);
-    }
-
-    if (scopeSelect) scopeSelect.addEventListener('change', updateScopeUI);
-    updateScopeUI();
 
     function showMessage(text, type) {
-      messageDiv.textContent = text;
-      messageDiv.className = 'subscribe-message message show ' + type;
-      if (type === 'success') setTimeout(() => messageDiv.classList.remove('show'), 5000);
+      const message = el('subscribe-message');
+      message.textContent = text;
+      message.className = `subscribe-message message show ${type}`;
+      if (type === 'success') setTimeout(() => message.classList.remove('show'), 5000);
     }
 
-    function openModal() {
-      modal.classList.add('show');
-      modal.setAttribute('aria-hidden', 'false');
-      document.body.style.overflow = 'hidden';
-      setBackdropInert(modal, true);
-      // Move focus into the dialog (SearchModal pattern).
-      modalClose.focus();
-    }
+    document.addEventListener('click', (e) => {
+      if (!(e.target instanceof Element)) return;
+      if (e.target.closest('#help-button')) return setModal(true);
+      if (e.target.closest('#modal-close, #modal-overlay')) return setModal(false);
+      const option = e.target.closest('#path-selector-dropdown .path-option');
+      if (option) return selectPath(option.dataset.path);
+      // The trigger toggles; a click anywhere else closes.
+      setDropdown(!!e.target.closest('#path-selector-trigger') && !dropdownOpen());
+    });
 
-    helpButton.addEventListener('click', openModal);
-    modalClose.addEventListener('click', closeSubscribeModal);
-    modalOverlay.addEventListener('click', closeSubscribeModal);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (dropdownOpen()) {
+          setDropdown(false);
+          el('path-selector-trigger').focus();
+        }
+        setModal(false);
+      } else if ((e.key === 'Enter' || e.key === ' ') && e.target === el('path-selector-trigger')) {
+        e.preventDefault();
+        setDropdown(!dropdownOpen());
+      }
+    });
 
-    form.addEventListener('submit', async (e) => {
+    document.addEventListener('submit', async (e) => {
+      const form = e.target;
+      if (form.id !== 'subscribe-form') return;
       e.preventDefault();
+
+      const emailInput = el('email-input');
+      const submitButton = el('subscribe-button');
+      const container = document.querySelector('.path-selector-container');
       const email = emailInput.value.trim();
-      const scope = currentScope();
-      const baseUrl = form.dataset.baseUrl;
+      const path = container.dataset.selectedPath ?? container.dataset.defaultPath;
 
       if (!email) {
         showMessage('Please enter your email address', 'error');
         return;
       }
 
-      if (!scope.value) {
-        showMessage('Please choose what to subscribe to', 'error');
-        return;
-      }
-
-      // Pending pattern: disable + relabel only (no spinners, no layout shift).
       emailInput.disabled = true;
-      if (scopeSelect) scopeSelect.disabled = true;
       submitButton.disabled = true;
-      submitButton.textContent = 'Subscribing…';
+      submitButton.textContent = 'Subscribing...';
 
       try {
-        const res = await fetch(baseUrl + '/subscribe', {
+        const res = await fetch(`${form.dataset.baseUrl}/subscribe`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, path: scope.value })
+          body: JSON.stringify({ email, path })
         });
         const data = await res.json();
 
         if (res.ok) {
-          // Restate the chosen scope in the first line of the success state.
-          const restated = scope.kind === 'article' ? 'just this article' : scope.label;
-          const lines = ["You're subscribed to " + restated + '.'];
-          if (data.message) lines.push(data.message);
-          showMessage(lines.join('\n'), 'success');
+          showMessage(data.message || 'Subscription successful!', 'success');
           emailInput.value = '';
         } else {
           showMessage(data.error || 'Failed to subscribe. Please try again.', 'error');
@@ -729,17 +676,9 @@ const isSingleScope = scopeOptions.length === 1;
         showMessage('An error occurred. Please try again later.', 'error');
       } finally {
         emailInput.disabled = false;
-        if (scopeSelect) scopeSelect.disabled = false;
-        updateScopeUI();
+        submitButton.disabled = false;
+        submitButton.textContent = 'Subscribe';
       }
     });
-  };
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initSubscribeForm);
-  } else {
-    initSubscribeForm();
   }
-
-  document.addEventListener('astro:page-load', initSubscribeForm);
 </script>
